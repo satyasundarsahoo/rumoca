@@ -51,6 +51,8 @@ mod quotient_root_capture;
 mod reduced_selection_starts;
 #[cfg(feature = "solver-velimplicit")]
 mod refresh_validation;
+#[cfg(all(feature = "solver-diffsol", feature = "solver-rk45"))]
+mod reset_with_inputs;
 scheduled_executor_items! {
     #[cfg(all(feature = "solver-diffsol", feature = "solver-rk45"))]
     mod session_api;
