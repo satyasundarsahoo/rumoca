@@ -50,6 +50,7 @@ impl Runner {
         .unwrap();
         let mut linker = Linker::new(&engine);
         linker.define("env", "memory", memory).unwrap();
+        let arena = Memory::new(&mut store, WasmiMemory::new(1, None)).unwrap();
         for (name, artifact, export) in [
             ("static_refresh", code.static_program(), "eval_assignments"),
             (
@@ -62,6 +63,7 @@ impl Runner {
         ] {
             let Some(artifact) = artifact else { continue };
             let module = wasmi::Module::new(&engine, artifact.module_bytes()).unwrap();
+            link_arena(&mut linker, &mut store, &module, arena);
             let instance = linker
                 .instantiate(&mut store, &module)
                 .unwrap()
@@ -71,6 +73,7 @@ impl Runner {
             linker.define("operation", name, function).unwrap();
         }
         let module = wasmi::Module::new(&engine, code.module_bytes()).unwrap();
+        link_arena(&mut linker, &mut store, &module, arena);
         let instance = linker
             .instantiate(&mut store, &module)
             .unwrap()
@@ -312,4 +315,27 @@ fn an_unissued_kinematic_entry_carries_its_typed_reason() {
         .try_causal_operation()
         .unwrap();
     assert!(op.kinematic_issuance().is_ok());
+}
+
+/// Bind the module's `arena<pages>` import to the one scratch memory, as the
+/// browser host does.
+fn link_arena<T>(
+    linker: &mut Linker<T>,
+    store: &mut wasmi::Store<T>,
+    module: &wasmi::Module,
+    arena: Memory,
+) {
+    for import in module.imports() {
+        let Some(pages) = import.name().strip_prefix("arena") else {
+            continue;
+        };
+        let pages: u64 = pages.parse().unwrap();
+        let have = arena.size(&*store);
+        if have < pages {
+            arena.grow(&mut *store, pages - have).unwrap();
+        }
+        if linker.get(&*store, "env", import.name()).is_none() {
+            linker.define("env", import.name(), arena).unwrap();
+        }
+    }
 }

@@ -59,6 +59,7 @@ impl Runner {
         .unwrap();
         let mut linker = Linker::new(&engine);
         linker.define("env", "memory", memory).unwrap();
+        let arena = Memory::new(&mut store, WasmiMemory::new(1, None)).unwrap();
         let artifacts = [
             ("static_refresh", code.static_program(), "eval_assignments"),
             (
@@ -76,6 +77,7 @@ impl Runner {
                 install_stub(&mut linker, name, index, targets, outputs);
             } else {
                 let module = wasmi::Module::new(&engine, artifact.module_bytes()).unwrap();
+                link_arena(&mut linker, &mut store, &module, arena);
                 let instance = linker
                     .instantiate(&mut store, &module)
                     .unwrap()
@@ -86,6 +88,7 @@ impl Runner {
             }
         }
         let module = wasmi::Module::new(&engine, code.module_bytes()).unwrap();
+        link_arena(&mut linker, &mut store, &module, arena);
         let instance = linker
             .instantiate(&mut store, &module)
             .unwrap()
@@ -467,4 +470,27 @@ fn invoke_stub(
         return Err(wasmi::Error::new("injected engine trap"));
     }
     Ok(if fault { 17 + index as i32 } else { 0 })
+}
+
+/// Bind the module's `arena<pages>` import to the one scratch memory, as the
+/// browser host does.
+fn link_arena<T>(
+    linker: &mut Linker<T>,
+    store: &mut wasmi::Store<T>,
+    module: &wasmi::Module,
+    arena: Memory,
+) {
+    for import in module.imports() {
+        let Some(pages) = import.name().strip_prefix("arena") else {
+            continue;
+        };
+        let pages: u64 = pages.parse().unwrap();
+        let have = arena.size(&*store);
+        if have < pages {
+            arena.grow(&mut *store, pages - have).unwrap();
+        }
+        if linker.get(&*store, "env", import.name()).is_none() {
+            linker.define("env", import.name(), arena).unwrap();
+        }
+    }
 }
