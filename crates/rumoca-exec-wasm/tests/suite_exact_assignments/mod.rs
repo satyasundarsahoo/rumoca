@@ -59,6 +59,25 @@ fn a_schedule_over_the_chunk_budget_runs_as_several_functions_with_canonical_bit
         "{bodies:?}"
     );
     assert!(entry < first.min(second) / 10, "{bodies:?}");
+    // A chunked module imports the shared scratch memory like any other and defines none of its own: a memory of
+    // its own reserves address space for each instance, and the browser refuses new instances after a few dozen.
+    let mut arena_imports = 0;
+    let mut own_memories = 0;
+    for payload in wasmparser::Parser::new(0).parse_all(compiled.module_bytes()) {
+        match payload.unwrap() {
+            wasmparser::Payload::ImportSection(imports) => {
+                for import in imports {
+                    let import = import.unwrap();
+                    if import.module == "env" && import.name.starts_with("arena") {
+                        arena_imports += 1;
+                    }
+                }
+            }
+            wasmparser::Payload::MemorySection(memories) => own_memories += memories.count(),
+            _ => {}
+        }
+    }
+    assert_eq!((arena_imports, own_memories), (1, 0));
     let mut runner = runner::Runner::new(&compiled, &fixture.layout);
     for value in [
         0.,

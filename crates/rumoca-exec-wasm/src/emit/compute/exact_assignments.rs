@@ -399,7 +399,12 @@ fn emit_chunked_module(
 ) -> Result<CompiledNativeCallProgramWasm, String> {
     let mut module = Module::new();
     let types = call_program::add_types(&mut module);
-    let mut catalog = add_import_section(&mut module, &ready.imports, &types);
+    let mut catalog = add_import_section_with_arena(
+        &mut module,
+        &ready.imports,
+        &types,
+        Some(ready.arena.pages()),
+    );
     let first_chunk = catalog
         .eval_function_index
         .checked_add(
@@ -418,7 +423,6 @@ fn emit_chunked_module(
     }
     functions.function(types.eval_type);
     module.section(&functions);
-    ready.arena.add_memory(&mut module);
     let mut exports = ExportSection::new();
     exports.export("memory", ExportKind::Memory, 0);
     exports.export(
