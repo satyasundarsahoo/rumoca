@@ -1,9 +1,10 @@
 //! The one Binary64 math ABI shared by every emitted model module.
 //!
 //! Emitted modules import `env.<symbol>` for each [`MathImport`]. Guests that
-//! carry a model (the fixed FMI-LS core and the browser kernel host) export
-//! exactly these symbols, all implemented by the same `libm` routines, so the
-//! result does not depend on the embedding engine's own math library.
+//! carry a model provide them, all implemented by the same `libm` routines, so
+//! the result does not depend on the embedding engine's own math library. The
+//! fixed FMI-LS core exports each under `<symbol>`; the browser kernel host
+//! exports `rumoca_math_<symbol>` and passes it to the model as `env.<symbol>`.
 
 use crate::emit::MathImport;
 
