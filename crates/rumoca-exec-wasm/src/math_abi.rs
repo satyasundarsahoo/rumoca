@@ -1,9 +1,10 @@
 //! The one Binary64 math ABI shared by every emitted model module.
 //!
 //! Emitted modules import `env.<symbol>` for each [`MathImport`]. Guests that
-//! carry a model (the fixed FMI-LS core and the browser kernel host) export
-//! exactly these symbols, all implemented by the same `libm` routines, so the
-//! result does not depend on the embedding engine's own math library.
+//! carry a model provide them, all implemented by the same `libm` routines, so
+//! the result does not depend on the embedding engine's own math library. The
+//! fixed FMI-LS core exports each under `<symbol>`; the browser kernel host
+//! exports `rumoca_math_<symbol>` and passes it to the model as `env.<symbol>`.
 
 use crate::emit::MathImport;
 
@@ -29,6 +30,8 @@ pub(crate) fn evaluate(import: MathImport, lhs: f64, rhs: f64) -> f64 {
 }
 
 /// Exported ABI symbols, only in guests that provide them to a linked model.
+/// In a browser module (`target_os = "unknown"`) they are exported as `rumoca_math_<name>`: a C library linked into the same module defines `abs`, `sin`, ... too (and its `abs`
+/// takes an integer), and the linker may keep either. The fixed native guest keeps the plain names, which its contract checks.
 #[cfg(any(
     all(target_arch = "wasm32", target_os = "unknown"),
     all(
@@ -44,7 +47,8 @@ mod exports {
 
     macro_rules! unary {
         ($($name:ident => $import:ident),* $(,)?) => {$(
-            #[unsafe(no_mangle)]
+            #[cfg_attr(target_os = "unknown", unsafe(export_name = concat!("rumoca_math_", stringify!($name))))]
+            #[cfg_attr(not(target_os = "unknown"), unsafe(no_mangle))]
             pub(super) extern "C" fn $name(x: f64) -> f64 {
                 evaluate(MathImport::$import, x, 0.0)
             }
@@ -52,7 +56,8 @@ mod exports {
     }
     macro_rules! binary {
         ($($name:ident => $import:ident),* $(,)?) => {$(
-            #[unsafe(no_mangle)]
+            #[cfg_attr(target_os = "unknown", unsafe(export_name = concat!("rumoca_math_", stringify!($name))))]
+            #[cfg_attr(not(target_os = "unknown"), unsafe(no_mangle))]
             pub(super) extern "C" fn $name(x: f64, y: f64) -> f64 {
                 evaluate(MathImport::$import, x, y)
             }

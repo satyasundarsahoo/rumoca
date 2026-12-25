@@ -338,7 +338,8 @@ fn install_math_abi(env: &js_sys::Object) -> Result<(), WasmCompileError> {
     let exports = wasm_bindgen::exports();
     for import in MathImport::ALL {
         let name = import.symbol();
-        let function = Reflect::get(&exports, &JsValue::from_str(name)).map_err(|err| {
+        let export = format!("rumoca_math_{name}");
+        let function = Reflect::get(&exports, &JsValue::from_str(&export)).map_err(|err| {
             WasmCompileError::Backend(format!("math export {name} missing: {err:?}"))
         })?;
         Reflect::set(env, &JsValue::from_str(name), &function)
